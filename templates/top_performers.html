@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h3 class="mb-0">
+                    <i class="bi bi-graph-up-arrow"></i> Top 10 Performing Shares Today
+                </h3>
+                <div class="d-flex align-items-center">
+                    <button id="refresh-btn" class="btn btn-outline-primary btn-sm me-3" onclick="refreshData()">
+                        <i class="bi bi-arrow-clockwise"></i> Refresh
+                    </button>
+                    {% if market_status %}
+                        <span class="badge {% if market_status.is_open %}bg-success{% else %}bg-danger{% endif %} me-2">
+                            {% if market_status.is_open %}
+                                <i class="bi bi-circle-fill"></i> Market Open
+                            {% else %}
+                                <i class="bi bi-circle"></i> Market Closed
+                            {% endif %}
+                        </span>
+                        <small class="text-muted">
+                            {{ market_status.current_time }} IST | {{ market_status.current_date }}
+                        </small>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body">
+                {% if market_status and not market_status.is_open %}
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle"></i>
+                        <strong>Market Status:</strong> Markets are currently closed. 
+                        {% if market_status.is_weekend %}
+                            Next trading day: {{ market_status.next_open }}
+                        {% else %}
+                            Next trading day: {{ market_status.next_open }}
+                        {% endif %}
+                        <br>
+                        <small>Market Hours: {{ market_status.market_hours }}</small>
+                    </div>
+                {% endif %}
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <p class="text-muted mb-0">
+                            <i class="bi bi-search"></i> 
+                            Showing top {{ total_checked }} performing stocks
+                        </p>
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <small class="text-muted">
+                            <i class="bi bi-clock"></i> 
+                            Data updated at: {{ market_status.current_time if market_status else 'N/A' }}
+                        </small>
+                    </div>
+                </div>
+
+                {% if performers %}
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th scope="col">#</th>
+                                    <th scope="col">Stock</th>
+                                    <th scope="col">Current Price</th>
+                                    <th scope="col">Open Price</th>
+                                    <th scope="col">Daily Change</th>
+                                    <th scope="col">Change %</th>
+                                    <th scope="col">Day Range</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for performer in performers %}
+                                <tr>
+                                    <td>
+                                        <span class="badge bg-primary">{{ loop.index }}</span>
+                                    </td>
+                                    <td>
+                                        <strong>{{ performer.symbol }}</strong>
+                                        <br>
+                                        <small class="text-muted">NSE</small>
+                                    </td>
+                                    <td>
+                                        <strong class="text-success">₹{{ "%.2f"|format(performer.current_price) }}</strong>
+                                    </td>
+                                    <td>₹{{ "%.2f"|format(performer.open_price) }}</td>
+                                    <td>
+                                        {% if performer.daily_change > 0 %}
+                                            <span class="text-success">
+                                                <i class="bi bi-arrow-up"></i> +₹{{ "%.2f"|format(performer.daily_change) }}
+                                            </span>
+                                        {% elif performer.daily_change < 0 %}
+                                            <span class="text-danger">
+                                                <i class="bi bi-arrow-down"></i> ₹{{ "%.2f"|format(performer.daily_change) }}
+                                            </span>
+                                        {% else %}
+                                            <span class="text-muted">₹0.00</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if performer.daily_change_percent > 0 %}
+                                            <span class="badge bg-success">
+                                                +{{ "%.2f"|format(performer.daily_change_percent) }}%
+                                            </span>
+                                        {% elif performer.daily_change_percent < 0 %}
+                                            <span class="badge bg-danger">
+                                                {{ "%.2f"|format(performer.daily_change_percent) }}%
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">0.00%</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <small>
+                                            <div>H: ₹{{ "%.2f"|format(performer.high) }}</div>
+                                            <div>L: ₹{{ "%.2f"|format(performer.low) }}</div>
+                                        </small>
+                                    </td>
+                                    <td>
+                                        <div class="btn-group" role="group">
+                                            <a href="{{ url_for('quote') }}?symbol={{ performer.symbol }}" 
+                                               class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-search"></i> Quote
+                                            </a>
+                                            <a href="{{ url_for('stock_detail', symbol=performer.symbol) }}" 
+                                               class="btn btn-sm btn-outline-info">
+                                                <i class="bi bi-graph-up"></i> Chart
+                                            </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="alert alert-info">
+                                <h6><i class="bi bi-info-circle"></i> About Top Performers</h6>
+                                <p class="mb-0">
+                                    This list shows the top 10 stocks with the highest percentage gains today. 
+                                    Performance is calculated based on the difference between current price and opening price. 
+                                    Data is sourced from live market feeds and updated in real-time during market hours.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                {% else %}
+                    <div class="text-center py-5">
+                        <div id="loading-spinner" class="mb-4">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2 text-muted">Loading top performers...</p>
+                        </div>
+                        
+                        <div id="no-data" style="display: none;">
+                            <i class="bi bi-exclamation-triangle text-warning" style="font-size: 3rem;"></i>
+                            <h4 class="mt-3">No Data Available</h4>
+                            <p class="text-muted">
+                                Unable to fetch top performing stocks at the moment. 
+                                This could be due to market closure or temporary data unavailability.
+                            </p>
+                            <a href="{{ url_for('dashboard') }}" class="btn btn-primary">
+                                <i class="bi bi-house-door"></i> Back to Dashboard
+                            </a>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Market Summary Cards -->
+{% if performers %}
+<div class="row mt-4">
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body text-center">
+                <h4><i class="bi bi-trending-up"></i></h4>
+                <h5>Best Performer</h5>
+                <h6>{{ performers[0].symbol if performers and performers|length > 0 else 'N/A' }}</h6>
+                <p class="mb-0">+{{ "%.2f"|format(performers[0].daily_change_percent) if performers and performers|length > 0 else 0 }}%</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-info text-white">
+            <div class="card-body text-center">
+                <h4><i class="bi bi-bar-chart"></i></h4>
+                <h5>Average Gain</h5>
+                <h6>Top 10</h6>
+                {% set avg_gain = (performers | map(attribute='daily_change_percent') | sum / performers | length) if performers and performers | length > 0 else 0 %}
+                <p class="mb-0">+{{ "%.2f"|format(avg_gain) }}%</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-warning text-dark">
+            <div class="card-body text-center">
+                <h4><i class="bi bi-currency-rupee"></i></h4>
+                <h5>Highest Price</h5>
+                {% set highest = performers | map(attribute='current_price') | max if performers else 0 %}
+                <h6>₹{{ "%.2f"|format(highest) }}</h6>
+                <p class="mb-0">Among Top 10</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card bg-secondary text-white">
+            <div class="card-body text-center">
+                <h4><i class="bi bi-clock"></i></h4>
+                <h5>Market Status</h5>
+                {% if market_status and market_status.is_open %}
+                    <h6 class="text-success">Open</h6>
+                    <p class="mb-0">Live Data</p>
+                {% else %}
+                    <h6 class="text-danger">Closed</h6>
+                    <p class="mb-0">EOD Data</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Auto-refresh script for market hours -->
+{% if market_status and market_status.is_open %}
+<script>
+    // Auto-refresh every 2 minutes during market hours
+    setTimeout(function() {
+        location.reload();
+    }, 120000); // 2 minutes
+    
+    // Show countdown
+    let countdown = 120;
+    const countdownElement = document.createElement('div');
+    countdownElement.className = 'position-fixed bottom-0 end-0 m-3 p-2 bg-dark text-white rounded';
+    countdownElement.innerHTML = '<small>Auto-refresh in <span id="countdown">120</span>s</small>';
+    document.body.appendChild(countdownElement);
+    
+    const countdownInterval = setInterval(function() {
+        countdown--;
+        document.getElementById('countdown').textContent = countdown;
+        if (countdown <= 0) {
+            clearInterval(countdownInterval);
+        }
+    }, 1000);
+</script>
+{% endif %}
+
+<!-- Loading timeout script -->
+<script>
+    // Hide loading spinner after 10 seconds and show no data message
+    setTimeout(function() {
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const noData = document.getElementById('no-data');
+        if (loadingSpinner && noData) {
+            loadingSpinner.style.display = 'none';
+            noData.style.display = 'block';
+        }
+    }, 10000);
+    
+    // Refresh function to clear cache and reload
+    function refreshData() {
+        const refreshBtn = document.getElementById('refresh-btn');
+        if (refreshBtn) {
+            refreshBtn.disabled = true;
+            refreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise spin"></i> Refreshing...';
+            
+            // Add spinning animation
+            const style = document.createElement('style');
+            style.textContent = '.spin { animation: spin 1s linear infinite; } @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }';
+            document.head.appendChild(style);
+            
+            // Force reload without cache
+            setTimeout(function() {
+                window.location.reload(true);
+            }, 1000);
+        }
+    }
+</script>
+
+<style>
+/* Responsive Design for Top Performers */
+@media (max-width: 768px) {
+    .container {
+        padding: 1rem;
+    }
+    
+    .card-header h3 {
+        font-size: 1.3rem;
+    }
+    
+    .table th, .table td {
+        padding: 0.8rem 0.5rem;
+        font-size: 0.85rem;
+    }
+    
+    .btn-group .btn {
+        font-size: 0.8rem;
+        padding: 0.3rem 0.6rem;
+    }
+    
+    .badge {
+        font-size: 0.8rem;
+        padding: 0.4rem 0.6rem;
+    }
+    
+    .row.mt-4 .col-md-3 {
+        margin-bottom: 1rem;
+    }
+}
+
+@media (max-width: 576px) {
+    .container {
+        padding: 0.5rem;
+    }
+    
+    .card-header {
+        padding: 1rem;
+    }
+    
+    .card-header h3 {
+        font-size: 1.1rem;
+    }
+    
+    .card-header p {
+        font-size: 0.9rem;
+    }
+    
+    .card-body {
+        padding: 1rem;
+    }
+    
+    .table th, .table td {
+        padding: 0.5rem 0.25rem;
+        font-size: 0.8rem;
+    }
+    
+    .btn-group .btn {
+        font-size: 0.7rem;
+        padding: 0.25rem 0.5rem;
+    }
+    
+    .badge {
+        font-size: 0.7rem;
+        padding: 0.3rem 0.5rem;
+    }
+    
+    .btn {
+        font-size: 0.8rem;
+        padding: 0.3rem 0.6rem;
+    }
+    
+    .alert {
+        font-size: 0.9rem;
+        padding: 0.8rem;
+    }
+    
+    .row.mt-4 .col-md-3 {
+        margin-bottom: 0.8rem;
+    }
+    
+    .card-body h4, .card-body h5, .card-body h6 {
+        font-size: 0.9rem;
+    }
+}
+
+/* Touch-friendly improvements */
+@media (hover: none) and (pointer: coarse) {
+    .btn, .btn-group .btn {
+        min-height: 44px;
+        min-width: 44px;
+    }
+    
+    .table tbody tr:hover {
+        background-color: transparent !important;
+    }
+}
+</style>
+{% endblock %}

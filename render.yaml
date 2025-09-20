@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: stocksim
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: SECRET_KEY
+        value: your-secret-key-here
+      - key: STARTING_BALANCE
+        value: "100000"
+      - key: FINNHUB_API_KEY
+        value: d2gtj31r01qon4e9hoqgd2gtj31r01qon4e9hor0
+      - key: USD_INR_RATE
+        value: "84.0"

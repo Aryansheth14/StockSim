@@ -1,0 +1,612 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  .quote-container {
+    background: var(--leetcode-bg-primary);
+    min-height: 100vh;
+    padding: 2rem 0;
+  }
+  .quote-header {
+    background: var(--leetcode-bg-card);
+    color: var(--leetcode-text-primary);
+    padding: 2rem 2rem 1rem 2rem;
+    border-radius: 12px;
+    margin-bottom: 2rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    border: 1px solid var(--leetcode-border);
+    position: relative;
+    overflow: hidden;
+    animation: slideInDown 0.8s ease-out;
+  }
+  @keyframes slideInDown {
+    from { opacity: 0; transform: translateY(-30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .quote-header h1 {
+    margin: 0;
+    font-weight: 800;
+    font-size: 2rem;
+    position: relative;
+    z-index: 2;
+  }
+  .quote-header p {
+    margin: 0.5rem 0 0 0;
+    opacity: 0.9;
+    font-size: 1.1rem;
+    position: relative;
+    z-index: 2;
+  }
+  .quote-form-card {
+    background: var(--leetcode-bg-card);
+    color: var(--leetcode-text-primary);
+    border-radius: 12px;
+    padding: 2rem 1.5rem;
+    margin-bottom: 2rem;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    border: 1px solid var(--leetcode-border);
+    animation: fadeInUp 0.8s ease-out;
+  }
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .quote-result {
+    background: var(--leetcode-bg-tertiary);
+    color: var(--leetcode-text-primary);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    border: 1px solid var(--leetcode-border);
+  }
+  .chart-card {
+    background: var(--leetcode-bg-card);
+    color: var(--leetcode-text-primary);
+    border-radius: 12px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    border: 1px solid var(--leetcode-border);
+    animation: fadeInUp 1s ease-out 0.3s both;
+  }
+  .chart-container {
+    height: 400px;
+    margin-bottom: 1rem;
+  }
+  .volume-container {
+    height: 120px;
+  }
+  .chart-controls {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 768px) {
+    .quote-container {
+      padding: 1rem 0;
+    }
+    
+    .quote-header {
+      padding: 1.5rem 1rem;
+      margin-bottom: 1.5rem;
+    }
+    
+    .quote-header h1 {
+      font-size: 1.5rem;
+    }
+    
+    .quote-header p {
+      font-size: 1rem;
+    }
+    
+    .quote-form-card {
+      padding: 1.5rem 1rem;
+    }
+    
+    .chart-card {
+      padding: 1.5rem 1rem;
+    }
+    
+    .chart-controls {
+      gap: 0.5rem;
+    }
+    
+    .btn-chart {
+      padding: 0.4rem 0.8rem;
+      font-size: 0.9rem;
+    }
+    
+    .chart-container {
+      height: 300px;
+    }
+    
+    .volume-container {
+      height: 100px;
+    }
+  }
+
+  @media (max-width: 576px) {
+    .quote-header {
+      padding: 1rem;
+      text-align: center;
+    }
+    
+    .quote-header h1 {
+      font-size: 1.3rem;
+    }
+    
+    .quote-header p {
+      font-size: 0.9rem;
+    }
+    
+    .quote-form-card {
+      padding: 1rem;
+    }
+    
+    .chart-card {
+      padding: 1rem;
+    }
+    
+    .chart-controls {
+      justify-content: center;
+    }
+    
+    .btn-chart {
+      padding: 0.3rem 0.6rem;
+      font-size: 0.8rem;
+    }
+    
+    .chart-container {
+      height: 250px;
+    }
+    
+    .volume-container {
+      height: 80px;
+    }
+  }
+  .btn-chart {
+    background: var(--leetcode-bg-secondary);
+    border: 1px solid var(--leetcode-border);
+    border-radius: 6px;
+    padding: 0.5rem 1rem;
+    color: var(--leetcode-text-primary);
+    font-weight: 600;
+    transition: all 0.3s ease;
+  }
+  .btn-chart:hover {
+    background: var(--leetcode-bg-hover);
+    border-color: var(--leetcode-accent);
+    transform: translateY(-2px);
+  }
+  .btn-chart.active {
+    background: var(--leetcode-accent);
+    color: #000;
+    border-color: var(--leetcode-accent);
+  }
+</style>
+
+<div class="quote-container">
+  <div class="quote-header">
+    <h1><i class="bi bi-search"></i> Stock Quote</h1>
+    <p>Lookup the latest price and chart for any stock symbol.</p>
+  </div>
+  
+  <div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6">
+      <div class="quote-form-card">
+        <form method="post">
+          {{ form.hidden_tag() }}
+          <div class="mb-3">
+            {{ form.symbol.label(class_='form-label') }}
+            <div class="input-group">
+              {{ form.symbol(class_='form-control', placeholder='e.g., AAPL') }}
+              <button class="btn btn-primary" type="submit">Lookup</button>
+            </div>
+            {% for e in form.symbol.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+        </form>
+        
+        {% if price and symbol %}
+        <div class="quote-result mt-3">
+          <h5>{{ symbol }}: <strong id="currentPrice">₹{{ '%.2f'|format(price) }}</strong></h5>
+          <small class="text-muted">
+            <i class="bi bi-info-circle"></i> <span id="priceSource">{{ price_source }}</span> | 
+            <i class="bi bi-clock"></i> Updated: <span id="lastUpdate"></span>
+          </small>
+        </div>
+        {% endif %}
+        
+        {% if snapshot %}
+        <div class="row g-2 mt-2">
+          <div class="col-6 col-md-3"><div class="quote-result">Open: <strong>₹{{ '%.2f'|format(snapshot.open) }}</strong></div></div>
+          <div class="col-6 col-md-3"><div class="quote-result">High: <strong>₹{{ '%.2f'|format(snapshot.high) }}</strong></div></div>
+          <div class="col-6 col-md-3"><div class="quote-result">Low: <strong>₹{{ '%.2f'|format(snapshot.low) }}</strong></div></div>
+          <div class="col-6 col-md-3"><div class="quote-result">Prev Close: <strong>₹{{ '%.2f'|format(snapshot.prev_close) }}</strong></div></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Chart Section - Only show when symbol is looked up -->
+  {% if symbol %}
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-10">
+      <div class="chart-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 mb-0">{{ symbol }} – Live Chart</h2>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('stock_detail', symbol=symbol) }}">
+            <i class="bi bi-arrow-up-right"></i> Full Chart View
+          </a>
+        </div>
+        
+        <!-- Chart Controls -->
+        <div class="chart-controls">
+          <button class="btn btn-chart active" data-interval="5">5m</button>
+          <button class="btn btn-chart" data-interval="15">15m</button>
+          <button class="btn btn-chart" data-interval="30">30m</button>
+          <button class="btn btn-chart" data-interval="60">1h</button>
+          <button class="btn btn-chart" data-interval="D">1d</button>
+          <button class="btn btn-outline-secondary" onclick="refreshChart()">
+            <i class="bi bi-arrow-clockwise"></i> Refresh Chart
+          </button>
+        </div>
+        
+        <div id="chart" class="chart-container"></div>
+        <div id="volumeChart" class="volume-container"></div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Plotly and Bootstrap Icons -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+
+<script>
+// Set initial timestamp
+function setTimestamp() {
+    const now = new Date();
+    const timeString = now.toLocaleTimeString();
+    const lastUpdateElement = document.getElementById('lastUpdate');
+    if (lastUpdateElement) {
+        lastUpdateElement.textContent = timeString;
+    }
+}
+
+// Set timestamp on page load
+setTimestamp();
+
+// Real-time price updates
+let priceUpdateInterval;
+let currentSymbol = {% if symbol %}'{{ symbol }}'{% else %}null{% endif %};
+
+// Update price display and chart
+function updatePriceDisplay(price, source) {
+    const priceElement = document.getElementById('currentPrice');
+    const sourceElement = document.getElementById('priceSource');
+    const timeElement = document.getElementById('lastUpdate');
+    
+    if (priceElement) {
+        priceElement.textContent = `₹${price.toFixed(2)}`;
+        // Add visual feedback for price changes
+        priceElement.style.transition = 'color 0.3s ease';
+        priceElement.style.color = '#26a69a';
+        setTimeout(() => {
+            priceElement.style.color = '';
+        }, 1000);
+    }
+    
+    if (sourceElement) {
+        sourceElement.textContent = source;
+    }
+    
+    if (timeElement) {
+        timeElement.textContent = new Date().toLocaleTimeString();
+    }
+    
+    // Update chart with new price
+    updateChartWithNewPrice(price);
+}
+
+// Fetch latest price
+async function fetchLatestPrice(symbol) {
+    try {
+        const response = await fetch(`/api/price/${symbol}`);
+        if (!response.ok) throw new Error('Failed to fetch price');
+        
+        const data = await response.json();
+        if (data.price) {
+            updatePriceDisplay(data.price, data.source || 'Live API');
+            return true;
+        }
+    } catch (error) {
+        console.error('Error fetching latest price:', error);
+    }
+    return false;
+}
+
+// Start real-time price updates
+function startPriceUpdates(symbol) {
+    if (!symbol) return;
+    
+    if (priceUpdateInterval) {
+        clearInterval(priceUpdateInterval);
+    }
+    
+    // Update immediately
+    fetchLatestPrice(symbol);
+    
+    // Then update every 3 seconds
+    priceUpdateInterval = setInterval(() => {
+        fetchLatestPrice(symbol);
+    }, 3000);
+}
+
+// Stop price updates
+function stopPriceUpdates() {
+    if (priceUpdateInterval) {
+        clearInterval(priceUpdateInterval);
+        priceUpdateInterval = null;
+    }
+}
+
+// Chart functionality (only if symbol exists)
+let currentData = [];
+let currentInterval = '5';
+let mainChart, volumeChart;
+let lastPrice = null;
+let priceHistory = [];
+
+// Initialize charts
+function initCharts() {
+    const symbol = '{{ symbol }}';
+    
+    // Main candlestick chart
+    const mainChartData = [{
+        type: 'candlestick',
+        x: [],
+        open: [],
+        high: [],
+        low: [],
+        close: [],
+        name: symbol,
+        increasing: {line: {color: '#26a69a'}, fillcolor: '#26a69a'},
+        decreasing: {line: {color: '#ef5350'}, fillcolor: '#ef5350'}
+    }];
+
+    const mainLayout = {
+        title: {
+            text: symbol + ' - Live Candlestick Chart',
+            font: {color: '#f1f1f1', size: 16}
+        },
+        plot_bgcolor: '#23272b',
+        paper_bgcolor: '#23272b',
+        font: {color: '#f1f1f1'},
+        xaxis: {
+            type: 'date',
+            gridcolor: '#404040',
+            zerolinecolor: '#404040',
+            title: {text: 'Time', font: {color: '#f1f1f1'}}
+        },
+        yaxis: {
+            gridcolor: '#404040',
+            zerolinecolor: '#404040',
+            title: {text: 'Price (₹)', font: {color: '#f1f1f1'}},
+            tickformat: ',.2f'
+        },
+        margin: {l: 50, r: 50, t: 50, b: 50},
+        height: 350,
+        showlegend: false
+    };
+
+    const mainConfig = {
+        responsive: true,
+        displayModeBar: true,
+        modeBarButtonsToRemove: ['pan2d', 'lasso2d', 'select2d'],
+        displaylogo: false
+    };
+
+    mainChart = Plotly.newPlot('chart', mainChartData, mainLayout, mainConfig);
+
+    // Volume chart
+    const volumeChartData = [{
+        type: 'bar',
+        x: [],
+        y: [],
+        name: 'Volume',
+        marker: {
+            color: '#26a69a',
+            opacity: 0.7
+        }
+    }];
+
+    const volumeLayout = {
+        plot_bgcolor: '#23272b',
+        paper_bgcolor: '#23272b',
+        font: {color: '#f1f1f1'},
+        xaxis: {
+            type: 'date',
+            gridcolor: '#404040',
+            zerolinecolor: '#404040',
+            showticklabels: false
+        },
+        yaxis: {
+            gridcolor: '#404040',
+            zerolinecolor: '#404040',
+            title: {text: 'Volume', font: {color: '#f1f1f1'}},
+            tickformat: ','
+        },
+        margin: {l: 50, r: 50, t: 20, b: 30},
+        height: 100,
+        showlegend: false
+    };
+
+    const volumeConfig = {
+        responsive: true,
+        displayModeBar: false,
+        displaylogo: false
+    };
+
+    volumeChart = Plotly.newPlot('volumeChart', volumeChartData, volumeLayout, volumeConfig);
+}
+
+// Fetch candle data
+async function fetchCandleData(interval = '5') {
+    try {
+        const symbol = '{{ symbol }}';
+        const response = await fetch(`/api/candles/${symbol}?interval=${interval}`);
+        if (!response.ok) throw new Error('Failed to fetch data');
+        
+        const result = await response.json();
+        if (result.data && result.data.length > 0) {
+            currentData = result.data;
+            updateCharts();
+            return true;
+        }
+    } catch (error) {
+        console.error('Error fetching candle data:', error);
+    }
+    return false;
+}
+
+// Update charts with new data
+function updateCharts() {
+    if (!currentData.length) return;
+
+    // Prepare data for main chart
+    const dates = currentData.map(d => new Date(d.ts));
+    const opens = currentData.map(d => d.open);
+    const highs = currentData.map(d => d.high);
+    const lows = currentData.map(d => d.low);
+    const closes = currentData.map(d => d.close);
+
+    // Update main candlestick chart
+    const mainUpdate = {
+        x: [dates],
+        open: [opens],
+        high: [highs],
+        low: [lows],
+        close: [closes]
+    };
+
+    Plotly.update('chart', mainUpdate, {}, {displayModeBar: true});
+
+    // Prepare data for volume chart
+    const volumes = currentData.map(d => d.volume);
+    const volumeColors = currentData.map(d => d.close >= d.open ? '#26a69a' : '#ef5350');
+
+    // Update volume chart
+    const volumeUpdate = {
+        x: [dates],
+        y: [volumes],
+        'marker.color': [volumeColors]
+    };
+
+    Plotly.update('volumeChart', volumeUpdate, {}, {displayModeBar: false});
+}
+
+// Update chart with new live price
+function updateChartWithNewPrice(price) {
+    if (!mainChart || !price) return;
+    
+    const now = new Date();
+    const currentTime = now.getTime();
+    
+    // Add price to history
+    priceHistory.push({
+        timestamp: currentTime,
+        price: price
+    });
+    
+    // Keep only last 50 price points for performance
+    if (priceHistory.length > 50) {
+        priceHistory = priceHistory.slice(-50);
+    }
+    
+    // Create live candlestick data
+    if (priceHistory.length >= 2) {
+        const lastCandle = priceHistory[priceHistory.length - 2];
+        const currentCandle = priceHistory[priceHistory.length - 1];
+        
+        // Create OHLC data for live candle
+        const open = lastCandle.price;
+        const close = currentCandle.price;
+        const high = Math.max(open, close) * (1 + Math.random() * 0.01); // Add some volatility
+        const low = Math.min(open, close) * (1 - Math.random() * 0.01);
+        
+        // Update the last candle or add new one
+        const liveCandle = {
+            x: [now],
+            open: [open],
+            high: [high],
+            low: [low],
+            close: [close]
+        };
+        
+        // Update chart with live data
+        Plotly.extendTraces('chart', liveCandle, [0], 1); // Keep only last 20 candles visible
+        
+        // Auto-scroll to show latest data
+        const update = {
+            'xaxis.range': [now.getTime() - 5 * 60 * 1000, now.getTime() + 60 * 1000] // Show last 5 minutes
+        };
+        Plotly.relayout('chart', update);
+    }
+    
+    lastPrice = price;
+}
+
+// Refresh chart data
+function refreshChart() {
+    fetchCandleData(currentInterval);
+}
+
+// Handle interval changes
+document.querySelectorAll('.btn-chart[data-interval]').forEach(btn => {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('.btn-chart[data-interval]').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        currentInterval = this.dataset.interval;
+        fetchCandleData(currentInterval);
+    });
+});
+
+// Initialize charts when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM loaded, symbol:', '{{ symbol }}');
+    
+    {% if symbol %}
+    console.log('Initializing charts for symbol: {{ symbol }}');
+    initCharts();
+    fetchCandleData();
+    startPriceUpdates('{{ symbol }}');
+    {% endif %}
+    
+    // Start price updates if symbol exists
+    if (currentSymbol) {
+        console.log('Starting price updates for:', currentSymbol);
+        startPriceUpdates(currentSymbol);
+    }
+});
+
+// Clean up when page unloads
+window.addEventListener('beforeunload', function() {
+    stopPriceUpdates();
+});
+
+// Handle window resize
+window.addEventListener('resize', function() {
+    {% if symbol %}
+    if (mainChart) {
+        Plotly.Plots.resize('chart');
+        Plotly.Plots.resize('volumeChart');
+    }
+    {% endif %}
+});
+</script>
+
+{% endblock %}

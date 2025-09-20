@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h3 mb-3">Welcome to StockSim</h1>
+        <p class="text-muted">Practice trading with virtual money. Register or log in to start buying and selling stocks.</p>
+        <a href="{{ url_for('register') }}" class="btn btn-primary me-2">Get Started</a>
+        <a href="{{ url_for('login') }}" class="btn btn-outline-secondary">I already have an account</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
