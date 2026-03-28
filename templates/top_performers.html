@@ -68,12 +68,13 @@
                                     <th scope="col">Daily Change</th>
                                     <th scope="col">Change %</th>
                                     <th scope="col">Day Range</th>
+                                    <th scope="col">Trend</th>
                                     <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for performer in performers %}
-                                <tr>
+                                <tr data-symbol="{{ performer.symbol }}" data-open="{{ '%.4f'|format(performer.open_price) }}">
                                     <td>
                                         <span class="badge bg-primary">{{ loop.index }}</span>
                                     </td>
@@ -83,40 +84,27 @@
                                         <small class="text-muted">NSE</small>
                                     </td>
                                     <td>
-                                        <strong class="text-success">₹{{ "%.2f"|format(performer.current_price) }}</strong>
+                                        <strong id="tp-price-{{ performer.symbol }}" class="text-success">₹{{ "%.2f"|format(performer.current_price) }}</strong>
                                     </td>
                                     <td>₹{{ "%.2f"|format(performer.open_price) }}</td>
                                     <td>
-                                        {% if performer.daily_change > 0 %}
-                                            <span class="text-success">
-                                                <i class="bi bi-arrow-up"></i> +₹{{ "%.2f"|format(performer.daily_change) }}
-                                            </span>
-                                        {% elif performer.daily_change < 0 %}
-                                            <span class="text-danger">
-                                                <i class="bi bi-arrow-down"></i> ₹{{ "%.2f"|format(performer.daily_change) }}
-                                            </span>
-                                        {% else %}
-                                            <span class="text-muted">₹0.00</span>
-                                        {% endif %}
+                                        <span id="tp-change-{{ performer.symbol }}" class="{% if performer.daily_change > 0 %}text-success{% elif performer.daily_change < 0 %}text-danger{% else %}text-muted{% endif %}">
+                                            {% if performer.daily_change > 0 %}<i class="bi bi-arrow-up"></i> +₹{% endif %}{{ "%.2f"|format(performer.daily_change) }}
+                                        </span>
                                     </td>
                                     <td>
-                                        {% if performer.daily_change_percent > 0 %}
-                                            <span class="badge bg-success">
-                                                +{{ "%.2f"|format(performer.daily_change_percent) }}%
-                                            </span>
-                                        {% elif performer.daily_change_percent < 0 %}
-                                            <span class="badge bg-danger">
-                                                {{ "%.2f"|format(performer.daily_change_percent) }}%
-                                            </span>
-                                        {% else %}
-                                            <span class="badge bg-secondary">0.00%</span>
-                                        {% endif %}
+                                        <span id="tp-percent-{{ performer.symbol }}" class="badge {% if performer.daily_change_percent > 0 %}bg-success{% elif performer.daily_change_percent < 0 %}bg-danger{% else %}bg-secondary{% endif %}">
+                                            {% if performer.daily_change_percent > 0 %}+{% endif %}{{ "%.2f"|format(performer.daily_change_percent) }}%
+                                        </span>
                                     </td>
                                     <td>
                                         <small>
                                             <div>H: ₹{{ "%.2f"|format(performer.high) }}</div>
                                             <div>L: ₹{{ "%.2f"|format(performer.low) }}</div>
                                         </small>
+                                    </td>
+                                    <td style="width:120px">
+                                        <canvas id="tp-spark-{{ performer.symbol }}" width="120" height="32"></canvas>
                                     </td>
                                     <td>
                                         <div class="btn-group" role="group">
@@ -385,3 +373,94 @@
 }
 </style>
 {% endblock %}
+{% if performers %}
+<script>
+// Live update Top Performers prices every 3s
+(function(){
+  const rows = Array.from(document.querySelectorAll('tbody tr[data-symbol]'));
+  const sparkData = new Map(); // symbol -> recent price array
+  async function updateRow(row){
+    const symbol = row.getAttribute('data-symbol');
+    const openStr = row.getAttribute('data-open');
+    const open = parseFloat(openStr);
+    try{
+      const res = await fetch(`/api/price/${symbol}?ts=${Date.now()}`);
+      if(!res.ok) return;
+      const data = await res.json();
+      if(!data || typeof data.price !== 'number') return;
+      const price = data.price;
+      // Update price text
+      const priceEl = document.getElementById(`tp-price-${symbol}`);
+      if(priceEl){
+        priceEl.textContent = `₹${price.toFixed(2)}`;
+        priceEl.classList.remove('text-success','text-danger');
+        priceEl.classList.add(price >= open ? 'text-success':'text-danger');
+      }
+      // Recompute change and percent
+      const change = price - open;
+      const percent = open > 0 ? (change / open) * 100 : 0;
+      const changeEl = document.getElementById(`tp-change-${symbol}`);
+      if(changeEl){
+        changeEl.classList.remove('text-success','text-danger','text-muted');
+        if(change > 0){
+          changeEl.classList.add('text-success');
+          changeEl.innerHTML = `<i class="bi bi-arrow-up"></i> +₹${change.toFixed(2)}`;
+        }else if(change < 0){
+          changeEl.classList.add('text-danger');
+          changeEl.innerHTML = `<i class="bi bi-arrow-down"></i> ₹${change.toFixed(2)}`;
+        }else{
+          changeEl.classList.add('text-muted');
+          changeEl.textContent = `₹0.00`;
+        }
+      }
+      const percentEl = document.getElementById(`tp-percent-${symbol}`);
+      if(percentEl){
+        percentEl.classList.remove('bg-success','bg-danger','bg-secondary');
+        if(percent > 0){
+          percentEl.classList.add('bg-success');
+          percentEl.textContent = `+${percent.toFixed(2)}%`;
+        }else if(percent < 0){
+          percentEl.classList.add('bg-danger');
+          percentEl.textContent = `${percent.toFixed(2)}%`;
+        }else{
+          percentEl.classList.add('bg-secondary');
+          percentEl.textContent = `0.00%`;
+        }
+      }
+
+      // Update sparkline
+      const canvas = document.getElementById(`tp-spark-${symbol}`);
+      if(canvas){
+        const history = sparkData.get(symbol) || [];
+        history.push(price);
+        if(history.length > 50) history.shift();
+        sparkData.set(symbol, history);
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0,0,w,h);
+        if(history.length >= 2){
+          const min = Math.min(...history);
+          const max = Math.max(...history);
+          const range = (max - min) || 1;
+          ctx.beginPath();
+          ctx.strokeStyle = price >= open ? '#26a69a' : '#ef5350';
+          ctx.lineWidth = 1.5;
+          history.forEach((p, i)=>{
+            const x = (i/(history.length-1)) * (w-2) + 1;
+            const y = h - (((p - min)/range) * (h-2) + 1);
+            if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+          });
+          ctx.stroke();
+        }
+      }
+    }catch(e){/* ignore errors for robustness */}
+  }
+  async function tick(){
+    await Promise.all(rows.map(updateRow));
+  }
+  // initial and interval updates
+  tick();
+  setInterval(tick, 3000);
+})();
+</script>
+{% endif %}

@@ -7,7 +7,16 @@ from typing import Optional
 
 import yfinance as yf
 from dotenv import load_dotenv
-from nsepython import nse_eq
+
+# `nse_eq` is an optional dependency (nsepython). Import lazily to avoid
+# failing module import when the package isn't installed in lightweight dev
+# environments. We will attempt to import inside functions that need it.
+_HAS_NSEPY = False
+try:
+    from nsepython import nse_eq  # type: ignore
+    _HAS_NSEPY = True
+except Exception:
+    _HAS_NSEPY = False
 
 load_dotenv()
 
@@ -288,8 +297,8 @@ def get_current_price(symbol: str) -> Optional[float]:
         is_india = cand.endswith(".NS") or cand.endswith(".BO")
         fx = 1.0 if is_india else usd_inr
 
-        # For Indian symbols, try NSEPython first for live INR price
-        if is_india:
+        # For Indian symbols, try NSEPython first for live INR price (if available)
+        if is_india and _HAS_NSEPY:
             try:
                 symbol_no_suffix = cand[:-3]
                 data = nse_eq(symbol_no_suffix)
@@ -788,7 +797,7 @@ def get_market_status() -> dict:
 # Simple cache for fast prices
 _fast_price_cache = {}
 _fast_price_cache_time = 0
-_FAST_PRICE_CACHE_DURATION = 10  # 10 seconds cache for more frequent updates
+_FAST_PRICE_CACHE_DURATION = 1  # 1 second cache so prices change between polls
 
 def get_current_price_fast(symbol: str) -> Optional[float]:
     """Fast price lookup that prioritizes speed over accuracy for chart generation."""

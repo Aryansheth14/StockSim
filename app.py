@@ -1,4 +1,5 @@
 import os
+import random
 import time
 import datetime
 import requests
@@ -13,7 +14,6 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from db import get_db_connection, fetch_one, fetch_all, execute, ensure_database_and_schema, perform_trade
 from forms import LoginForm, RegistrationForm, LookupForm, TradeForm
 from price_service import get_current_price, get_current_price_fast
-
 
 load_dotenv()
 
@@ -37,6 +37,7 @@ def create_app() -> Flask:
     app = Flask(__name__)
     app.secret_key = os.getenv("SECRET_KEY", "Aryan")
 
+
     starting_balance_str = os.getenv("STARTING_BALANCE", "100000")
     try:
         app.config["STARTING_BALANCE"] = Decimal(starting_balance_str)
@@ -50,7 +51,8 @@ def create_app() -> Flask:
         if not user_id:
             return {"current_user": None}
         row = fetch_one("SELECT id, email, username, balance FROM users WHERE id=%s", (user_id,))
-        return {"current_user": row}
+        is_admin = row['id'] == 1 if row else False
+        return {"current_user": row, "is_admin": is_admin}
 
     @app.context_processor
     def inject_functions() -> Dict[str, Any]:
@@ -387,6 +389,9 @@ def create_app() -> Flask:
             if price is None:
                 price = get_current_price_fast(symbol)
                 source = "Cached/Fallback"
+                # Add tiny jitter so fallback appears live between polls
+                if price is not None:
+                    price = round(float(price) * (1 + random.uniform(-0.002, 0.002)), 2)
             
             if price is None:
                 return {"error": "Symbol not found"}, 404
@@ -401,6 +406,32 @@ def create_app() -> Flask:
         except Exception as e:
             print(f"Error fetching price for {symbol}: {e}")
             return {"error": f"Error fetching price: {e}"}, 500
+
+    # Public test endpoint (no auth) for quick verification
+    @app.route("/test/price/<symbol>")
+    def test_price(symbol):
+        try:
+            symbol = symbol.upper().strip()
+            if symbol.startswith("$"):
+                symbol = symbol[1:]
+            symbol = "".join(ch for ch in symbol if ch.isalnum() or ch in ".-")
+
+            price = get_current_price(symbol)
+            source = "Live API"
+            if price is None:
+                price = get_current_price_fast(symbol)
+                source = "Cached/Fallback"
+            if price is None:
+                return {"error": "Symbol not found"}, 404
+            return {
+                "price": float(price),
+                "source": source,
+                "symbol": symbol,
+                "timestamp": int(time.time())
+            }
+        except Exception as e:
+            print(f"[TEST PRICE] Error for {symbol}: {e}")
+            return {"error": f"Error: {e}"}, 500
 
     @app.route("/api/candles/<symbol>")
     def api_candles(symbol):

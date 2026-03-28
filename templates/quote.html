@@ -277,12 +277,12 @@ function setTimestamp() {
     }
 }
 
-// Set timestamp on page load
+// Set timestamp on page loadh
 setTimestamp();
 
 // Real-time price updates
 let priceUpdateInterval;
-let currentSymbol = {% if symbol %}'{{ symbol }}'{% else %}null{% endif %};
+let currentSymbol = {{ (symbol or none)|tojson }};
 
 // Update price display and chart
 function updatePriceDisplay(price, source) {
@@ -315,7 +315,7 @@ function updatePriceDisplay(price, source) {
 // Fetch latest price
 async function fetchLatestPrice(symbol) {
     try {
-        const response = await fetch(`/api/price/${symbol}`);
+        const response = await fetch(`/api/price/${symbol}?ts=${Date.now()}`);
         if (!response.ok) throw new Error('Failed to fetch price');
         
         const data = await response.json();
@@ -363,7 +363,7 @@ let priceHistory = [];
 
 // Initialize charts
 function initCharts() {
-    const symbol = '{{ symbol }}';
+  const symbol = {{ (symbol or '')|tojson }};
     
     // Main candlestick chart
     const mainChartData = [{
@@ -511,53 +511,112 @@ function updateCharts() {
 
 // Update chart with new live price
 function updateChartWithNewPrice(price) {
-    if (!mainChart || !price) return;
-    
-    const now = new Date();
-    const currentTime = now.getTime();
-    
-    // Add price to history
-    priceHistory.push({
-        timestamp: currentTime,
-        price: price
+  if (!mainChart || price == null) return;
+
+  // Helper to convert interval to milliseconds
+  function intervalToMs(interval) {
+    if (interval === 'D') return 24 * 60 * 60 * 1000; // approximate daily bucket
+    const n = parseInt(interval, 10);
+    if (isNaN(n) || n <= 0) return 5 * 60 * 1000; // default 5m
+    return n * 60 * 1000;
+  }
+
+  const now = new Date();
+  const intervalMs = intervalToMs(currentInterval);
+
+  // Determine candle timestamp aligned to interval
+  let candleTs;
+  if (currentInterval === 'D') {
+    // Start of day in local timezone
+    candleTs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  } else {
+    candleTs = Math.floor(now.getTime() / intervalMs) * intervalMs;
+  }
+
+  // Ensure currentData exists
+  if (!Array.isArray(currentData)) currentData = [];
+
+  if (currentData.length === 0) {
+    // No existing candles: create an initial one
+    currentData.push({
+      ts: candleTs,
+      open: price,
+      high: price,
+      low: price,
+      close: price,
+      volume: 0
     });
-    
-    // Keep only last 50 price points for performance
-    if (priceHistory.length > 50) {
-        priceHistory = priceHistory.slice(-50);
+  } else {
+    const last = currentData[currentData.length - 1];
+    // If last candle is the same interval, update it
+    if (last.ts === candleTs) {
+      last.high = Math.max(last.high, price);
+      last.low = Math.min(last.low, price);
+      last.close = price;
+      // volume update is optional; keep as-is or increment
+      if (typeof last.volume === 'number') last.volume = last.volume + 0; // no-op placeholder
+    } else if (last.ts < candleTs) {
+      // Interval advanced: push a new candle with open = previous close
+      currentData.push({
+        ts: candleTs,
+        open: last.close != null ? last.close : price,
+        high: price,
+        low: price,
+        close: price,
+        volume: 0
+      });
+      // Trim history to reasonable length
+      if (currentData.length > 500) {
+        currentData = currentData.slice(-500);
+      }
+    } else {
+      // last.ts > candleTs: out-of-order tick, ignore for now
+      console.warn('Received out-of-order tick for earlier interval; ignoring.');
+      return;
     }
-    
-    // Create live candlestick data
-    if (priceHistory.length >= 2) {
-        const lastCandle = priceHistory[priceHistory.length - 2];
-        const currentCandle = priceHistory[priceHistory.length - 1];
-        
-        // Create OHLC data for live candle
-        const open = lastCandle.price;
-        const close = currentCandle.price;
-        const high = Math.max(open, close) * (1 + Math.random() * 0.01); // Add some volatility
-        const low = Math.min(open, close) * (1 - Math.random() * 0.01);
-        
-        // Update the last candle or add new one
-        const liveCandle = {
-            x: [now],
-            open: [open],
-            high: [high],
-            low: [low],
-            close: [close]
-        };
-        
-        // Update chart with live data
-        Plotly.extendTraces('chart', liveCandle, [0], 1); // Keep only last 20 candles visible
-        
-        // Auto-scroll to show latest data
-        const update = {
-            'xaxis.range': [now.getTime() - 5 * 60 * 1000, now.getTime() + 60 * 1000] // Show last 5 minutes
-        };
-        Plotly.relayout('chart', update);
-    }
-    
-    lastPrice = price;
+  }
+
+  // Now update the plotted traces by replacing arrays (safe and simpler)
+  const dates = currentData.map(d => new Date(d.ts));
+  const opens = currentData.map(d => d.open);
+  const highs = currentData.map(d => d.high);
+  const lows = currentData.map(d => d.low);
+  const closes = currentData.map(d => d.close);
+
+  const mainUpdate = {
+    x: [dates],
+    open: [opens],
+    high: [highs],
+    low: [lows],
+    close: [closes]
+  };
+
+  Plotly.update('chart', mainUpdate, {}, {displayModeBar: true});
+
+  // Update volume chart if present
+  try {
+    const volumes = currentData.map(d => d.volume || 0);
+    const volumeColors = currentData.map(d => (d.close >= d.open ? '#26a69a' : '#ef5350'));
+    const volumeUpdate = {
+      x: [dates],
+      y: [volumes],
+      'marker.color': [volumeColors]
+    };
+    Plotly.update('volumeChart', volumeUpdate, {}, {displayModeBar: false});
+  } catch (e) {
+    // ignore volume update errors
+  }
+
+  // Optionally auto-scroll x-axis to show latest candles
+  try {
+    const rangeEnd = new Date(currentData[currentData.length - 1].ts).getTime() + intervalMs;
+    const rangeStart = rangeEnd - Math.max(5 * 60 * 1000, intervalMs * 20); // show either last 5 minutes or last 20 bars
+    Plotly.relayout('chart', {'xaxis.range': [rangeStart, rangeEnd]});
+  } catch (e) {
+    // ignore relayout errors
+  }
+
+  lastPrice = price;
 }
 
 // Refresh chart data
@@ -577,14 +636,17 @@ document.querySelectorAll('.btn-chart[data-interval]').forEach(btn => {
 
 // Initialize charts when page loads
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('DOM loaded, symbol:', '{{ symbol }}');
+    const symbolStr = {{ (symbol or '')|tojson }};
+    const HAS_SYMBOL = !!symbolStr;
+    const symbol = symbolStr;
+    console.log('DOM loaded, symbol:', symbol);
     
-    {% if symbol %}
-    console.log('Initializing charts for symbol: {{ symbol }}');
-    initCharts();
-    fetchCandleData();
-    startPriceUpdates('{{ symbol }}');
-    {% endif %}
+    if (HAS_SYMBOL) {
+        console.log('Initializing charts for symbol:', symbol);
+        initCharts();
+        fetchCandleData();
+        startPriceUpdates(symbol);
+    }
     
     // Start price updates if symbol exists
     if (currentSymbol) {
